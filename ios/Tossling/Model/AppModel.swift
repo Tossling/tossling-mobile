@@ -158,6 +158,7 @@ final class AppModel {
         }
         mergeInbox()
         updateRefusal()
+        Uploader.shared.isForeground = true
         Uploader.shared.activate()
         guard isPaired else { return }
         followPush()
@@ -173,6 +174,8 @@ final class AppModel {
         listener?.cancel()
         listener = nil
         connection = .offline
+        Uploader.shared.isForeground = false
+        Uploader.shared.releaseShareSession()
     }
 
     // MARK: Pairing

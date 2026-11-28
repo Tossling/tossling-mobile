@@ -20,6 +20,8 @@ struct Upload: Codable, Identifiable, Equatable {
     var state = State.sealing
     var total: Int64 = 0
     var error: String?
+    /// The background session that sends it: the app's or the share sheet's. Records from before 0.7.0 build 10 have none.
+    var session: String?
     /// Bytes on the wire so far; only in memory, the delegate reports it.
     var sent: Int64 = 0
 
@@ -27,7 +29,7 @@ struct Upload: Codable, Identifiable, Equatable {
     var percent: Int { Int(fraction * 100) }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, size, targetName, toAll, created, message, state, total, error
+        case id, name, size, targetName, toAll, created, message, state, total, error, session
     }
 }
 
@@ -74,7 +76,13 @@ final class Uploader: NSObject, URLSessionDataDelegate {
     var onSent: ((Clip) -> Void)?
 
     private(set) var uploads: [Upload] = []
+    /// The app is on screen. Set by the app, never true in the share sheet.
+    var isForeground = false
     private var sessions: [String: URLSession] = [:]
+    /// Sessions let go of and not invalidated yet. A new one with the same identifier waits for that.
+    private var releasing: [String: URLSession] = [:]
+    private var reconnect: Set<String> = []
+    private var retaking = false
     private var finishers: [String: () -> Void] = [:]
     private var progress: [String: (sent: Int64, total: Int64)] = [:]
     private var sealing: Set<String> = []
@@ -97,6 +105,14 @@ final class Uploader: NSObject, URLSessionDataDelegate {
         // The share sheet sees only its own session, so it cannot tell a lost upload from one the app is sending.
         guard ownSession == Self.appSession else { return notify(force: true) }
         connect(Self.shareSession)
+        reconcile()
+        retakeShareSession()
+    }
+
+    /// Marks the app's uploads whose task is gone or whose file never got sealed. The share sheet's records are
+    /// left to the share sheet and to the session's events: while a share sheet is open its tasks are not visible
+    /// here, so only one stuck past the session's day-long limit counts as lost.
+    private func reconcile() {
         allTasks { [weak self] tasks in
             guard let self else { return }
             for task in tasks {
@@ -105,7 +121,11 @@ final class Uploader: NSObject, URLSessionDataDelegate {
             }
             let live = Set(tasks.filter { $0.state == .running || $0.state == .suspended }.compactMap(\.taskDescription))
             let lost = uploads.filter { upload in
-                (upload.state == .uploading && !live.contains(upload.id) && Date().timeIntervalSince(upload.created) > 10)
+                let age = Date().timeIntervalSince(upload.created)
+                if upload.session == Self.shareSession {
+                    return (upload.state == .uploading || upload.state == .sealing) && age > 25 * 3600
+                }
+                return (upload.state == .uploading && !live.contains(upload.id) && age > 10)
                     || (upload.state == .sealing && !self.sealing.contains(upload.id))
             }
             guard !lost.isEmpty else { return notify(force: true) }
@@ -131,8 +151,21 @@ final class Uploader: NSObject, URLSessionDataDelegate {
         connect(identifier)
     }
 
+    /// The app lets go of the share sheet's session, so the next share sheet can open it: a background session
+    /// serves one process at a time. Its uploads go on, and iOS wakes the app when they end.
+    func releaseShareSession() {
+        guard ownSession == Self.appSession, finishers[Self.shareSession] == nil,
+              let session = sessions.removeValue(forKey: Self.shareSession) else { return }
+        releasing[Self.shareSession] = session
+        session.finishTasksAndInvalidate()
+    }
+
     private func connect(_ identifier: String) {
         guard sessions[identifier] == nil else { return }
+        if releasing[identifier] != nil {
+            reconnect.insert(identifier)
+            return
+        }
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
         configuration.sharedContainerIdentifier = Paths.groupID
         configuration.isDiscretionary = false
@@ -171,7 +204,8 @@ final class Uploader: NSObject, URLSessionDataDelegate {
         let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         let id = given ?? UUID().uuidString
         let sealed = UploadStore.sealed(id)
-        let record = Upload(id: id, name: name, size: size, targetName: target?.name ?? "", toAll: target == nil, created: Date())
+        var record = Upload(id: id, name: name, size: size, targetName: target?.name ?? "", toAll: target == nil, created: Date())
+        record.session = ownSession
         sealing.insert(id)
         update { $0.append(record) }
         do {
@@ -306,6 +340,39 @@ final class Uploader: NSObject, URLSessionDataDelegate {
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         guard let identifier = session.configuration.identifier, let finish = finishers.removeValue(forKey: identifier) else { return }
         finish()
+        // iOS woke the app only for these events: free the session for the share sheet again.
+        if identifier == Self.shareSession && !isForeground { releaseShareSession() }
+    }
+
+    func urlSession(_ session: URLSession, didBecomeInvalidWithError error: Error?) {
+        guard let identifier = session.configuration.identifier else { return }
+        if releasing[identifier] === session { releasing[identifier] = nil }
+        if sessions[identifier] === session { sessions[identifier] = nil }
+        if reconnect.remove(identifier) != nil { connect(identifier) }
+    }
+
+    /// A share sheet still open when the app came up kept the session, and the app got no progress from it.
+    /// Every few seconds while that lasts the app opens the session again.
+    private func retakeShareSession() {
+        guard !retaking else { return }
+        retaking = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self else { return }
+            self.retaking = false
+            guard self.isForeground else { return }
+            let blind = self.uploads.contains { $0.session == Self.shareSession && $0.state == .uploading && self.progress[$0.id] == nil }
+            guard blind else { return }
+            self.releaseShareSession()
+            self.connect(Self.shareSession)
+            // An invalidation that never reports back must not block the session for good.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                if self.reconnect.remove(Self.shareSession) != nil {
+                    self.releasing[Self.shareSession] = nil
+                    self.connect(Self.shareSession)
+                }
+            }
+            self.retakeShareSession()
+        }
     }
 
     private func fail(_ id: String, _ reason: String) {
