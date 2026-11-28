@@ -11,13 +11,17 @@ import Foundation
 enum ContinuedUploads {
 
     private static let prefix = "com.kopylovis.tossling.upload"
-    private static var isRegistered = false
+    /// Result of registering each upload's identifier. A second registration of one identifier kills the app,
+    /// so Continue after a pause reuses the first one.
+    private static var registered: [String: Bool] = [:]
     private static var tasks: [String: BGContinuedProcessingTask] = [:]
     private static var seen: Set<String> = []
 
     static func begin(id: String, name: String, subtitle: String) {
-        register()
-        let request = BGContinuedProcessingTaskRequest(identifier: "\(prefix).\(id)", title: name, subtitle: subtitle)
+        // Submitting without a registered handler is an uncaught exception, not a thrown error.
+        let identifier = "\(prefix).\(id)"
+        guard register(identifier) else { return print("upload: no continued task handler for \(identifier)") }
+        let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: name, subtitle: subtitle)
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
@@ -54,12 +58,16 @@ enum ContinuedUploads {
 
     private static let units: Int64 = 1000
 
-    private static func register() {
-        guard !isRegistered else { return }
-        isRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: "\(prefix).*", using: .main) { task in
+    /// The Info.plist allows `upload.*`, but the handler goes on the full identifier: iOS rejects a handler for the
+    /// pattern itself and then throws on submit.
+    private static func register(_ identifier: String) -> Bool {
+        if let done = registered[identifier] { return done }
+        let done = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
             guard let task = task as? BGContinuedProcessingTask else { return task.setTaskCompleted(success: false) }
             MainActor.assumeIsolated { started(task) }
         }
+        registered[identifier] = done
+        return done
     }
 
     private static func started(_ task: BGContinuedProcessingTask) {
