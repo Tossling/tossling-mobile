@@ -104,6 +104,16 @@
         }
       }
     },
+    "%@ of %@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ из %2$@ · %3$@"
+          }
+        }
+      }
+    },
     "%@ · %@": {
       "shouldTranslate": false
     },
@@ -315,6 +325,9 @@
           }
         }
       }
+    },
+    "%lld%%": {
+      "shouldTranslate": false
     },
     "%lld%% · %@ of %@": {
       "localizations": {
@@ -2137,6 +2150,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Звук включен"
+          }
+        }
+      }
+    },
+    "Still sending to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё ещё отправляю на %@"
           }
         }
       }

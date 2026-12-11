@@ -260,6 +260,7 @@ final class Uploader: NSObject, URLSessionDataDelegate {
     }
 
     func cancel(_ id: String) {
+        MainActor.assumeIsolated { UploadActivities.cancel(id) }
         update { $0.removeAll { $0.id == id } }
         progress[id] = nil
         cancelTasks(id)
@@ -303,6 +304,11 @@ final class Uploader: NSObject, URLSessionDataDelegate {
         guard force || now.timeIntervalSince(lastNotice) > 0.25 else { return }
         lastNotice = now
         onChange?(uploads)
+        let session = ownSession
+        let isShareSheet = session == Self.shareSession
+        let canStart = isShareSheet || isForeground
+        let uploads = uploads
+        MainActor.assumeIsolated { UploadActivities.update(uploads, session: session, isShareSheet: isShareSheet, canStart: canStart) }
     }
 
     // MARK: URLSessionDelegate

@@ -53,6 +53,8 @@ final class AppModel {
     private(set) var alerts: [ProjectAlert] = []
     private(set) var island: IslandMessage?
     private(set) var uploads: [Upload] = []
+    /// Time iOS gives after the app leaves the screen, so an upload's Live Activity keeps moving a little longer.
+    @ObservationIgnored private var uploadTime = UIBackgroundTaskIdentifier.invalid
     var pending: Payload?
 
     private let store = Store.shared
@@ -86,6 +88,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 self?.uploads = uploads
                 if #available(iOS 26, *) { ContinuedUploads.update(uploads) }
+                if !uploads.contains(where: { $0.state == .uploading }) { self?.endUploadTime() }
             }
         }
         uploader.onSent = { [weak self] clip in
@@ -159,6 +162,7 @@ final class AppModel {
         mergeInbox()
         updateRefusal()
         Uploader.shared.isForeground = true
+        endUploadTime()
         Uploader.shared.activate()
         guard isPaired else { return }
         followPush()
@@ -176,6 +180,23 @@ final class AppModel {
         connection = .offline
         Uploader.shared.isForeground = false
         Uploader.shared.releaseShareSession()
+        keepUploading()
+    }
+
+    /// Before iOS 26 nothing keeps the app running for an upload, and a suspended app gets no progress from its
+    /// background session. The file goes on regardless; this only keeps the Live Activity's numbers fresh.
+    private func keepUploading() {
+        if #available(iOS 26, *) { return }
+        guard uploadTime == .invalid, uploads.contains(where: { $0.state == .uploading }) else { return }
+        uploadTime = UIApplication.shared.beginBackgroundTask(withName: "uploads") { [weak self] in
+            MainActor.assumeIsolated { self?.endUploadTime() }
+        }
+    }
+
+    private func endUploadTime() {
+        guard uploadTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(uploadTime)
+        uploadTime = .invalid
     }
 
     // MARK: Pairing
