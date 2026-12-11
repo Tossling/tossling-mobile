@@ -17,6 +17,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.work.ForegroundInfo
 import com.kopylovis.tossling.protocol.ClipItem
 import com.kopylovis.tossling.protocol.ClipKind
@@ -228,10 +229,20 @@ internal class SyncNotifications(private val context: Context) {
             Formatter.formatShortFileSize(context, transfer.done),
             Formatter.formatShortFileSize(context, transfer.total),
         )
+        val known = transfer.total > 0
+        val tracker = if (transfer.incoming) R.drawable.sync_ic_tracker_down else R.drawable.sync_ic_tracker_up
+        val progress = NotificationCompat.ProgressStyle()
+            .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(PERCENT).setColor(ContextCompat.getColor(context, R.color.sync_widget_accent))))
+            .setProgress(transfer.percent)
+            .setProgressIndeterminate(!known)
+            .setProgressTrackerIcon(IconCompat.createWithResource(context, tracker))
         val builder = base(channel = CHANNEL_TRANSFER)
             .setContentTitle(title)
             .setContentText(text)
-            .setProgress(PERCENT, transfer.percent, transfer.total <= 0)
+            .setStyle(progress)
+            // Android 16 Live Update: the notification goes to the top of the shade and the lock screen, and a chip
+            // with the percent sits in the status bar. Older versions and a person who turned it off get the usual one.
+            .setRequestPromotedOngoing(true)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
@@ -239,6 +250,9 @@ internal class SyncNotifications(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setGroup(GROUP_TRANSFER)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (known) {
+            builder.setShortCriticalText(context.getString(if (transfer.incoming) R.string.sync_chip_receive else R.string.sync_chip_send, transfer.percent))
+        }
         if (work != null && !transfer.incoming) {
             builder.addAction(0, context.getString(R.string.sync_transfer_pause), transferAction(action = TosslingIntents.ACTION_PAUSE_SEND, extra = TosslingIntents.EXTRA_WORK, value = work.toString()))
             builder.addAction(0, context.getString(R.string.sync_transfer_cancel), transferAction(action = TosslingIntents.ACTION_CANCEL_SEND, extra = TosslingIntents.EXTRA_WORK, value = work.toString()))

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rides the progress bar of a file being sent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF3067B8"
+        android:pathData="M12,2A10,10 0,1 1,12 22A10,10 0,1 1,12 2Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,6.5L17,11.5L15.6,12.9L13,10.3L13,17.5L11,17.5L11,10.3L8.4,12.9L7,11.5Z" />
+</vector>
