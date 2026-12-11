@@ -50,6 +50,8 @@
     <string name="sync_transfer_cancel">Cancel</string>
     <string name="sync_transfer_pause">Pause</string>
     <string name="sync_transfer_resume">Continue</string>
+    <string name="sync_chip_send">↑%1$d%%</string>
+    <string name="sync_chip_receive">↓%1$d%%</string>
     <string name="sync_paused_title">%1$s is paused</string>
     <string name="sync_paused_title_to">%1$s to %2$s is paused</string>
     <string name="sync_paused_text">%1$s. Continue sends the file again from the start.</string>
