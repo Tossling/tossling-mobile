@@ -25,9 +25,11 @@ targets:
     platform: iOS
     sources:
       - path: Tossling
+      - path: UploadActivity/UploadAttributes.swift
     dependencies:
       - target: NotificationService
       - target: ShareExtension
+      - target: UploadActivity
       - package: Firebase
         product: FirebaseMessaging
       - sdk: AppIntents.framework
@@ -40,6 +42,7 @@ targets:
         UIAppFonts: [onest_regular.ttf, onest_medium.ttf, onest_semibold.ttf, onest_bold.ttf, jetbrains_mono_medium.ttf]
         UIBackgroundModes: [remote-notification]
         BGTaskSchedulerPermittedIdentifiers: [com.kopylovis.tossling.upload.*]
+        NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLName: com.kopylovis.tossling
             CFBundleURLSchemes: [tossling]
@@ -128,6 +131,8 @@ targets:
       - path: Tossling/Model/Feed.swift
       - path: Tossling/Model/Sender.swift
       - path: Tossling/Model/Uploads.swift
+      - path: Tossling/Model/UploadActivities.swift
+      - path: UploadActivity/UploadAttributes.swift
       - path: Tossling/Resources/Localizable.xcstrings
       - path: Tossling/Resources/PrivacyInfo.xcprivacy
     info:
@@ -167,3 +172,27 @@ targets:
           cd "$SRCROOT/.."
           export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
           /usr/bin/lockf -k "${TMPDIR:-/tmp}/tossling-kit-gradle.lock" ./gradlew :modules:common:protocol:embedAndSignAppleFrameworkForXcode --console=plain
+  UploadActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: UploadActivity
+      - path: Tossling/Resources/Localizable.xcstrings
+      - path: Tossling/Resources/PrivacyInfo.xcprivacy
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+    info:
+      path: UploadActivity/Info.plist
+      properties:
+        CFBundleDisplayName: Tossling
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kopylovis.tossling.activity
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES
