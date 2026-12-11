@@ -1,0 +1,3 @@
+See a file's progress even with the app closed.
+- On Android 16 a file being sent or received shows a percent chip in the status bar, and its notification moves to the top of the lock screen.
+- On iPhone a file being sent shows its progress in the Dynamic Island and on the Lock Screen.
